@@ -24,7 +24,9 @@ import java.util.Objects;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -212,6 +214,32 @@ class PkceAuthorizationCodeFlowTest {
     @Test
     void loginPageRendersWithoutAuthentication() throws Exception {
         mockMvc.perform(get("/login")).andExpect(status().isOk());
+    }
+
+    /**
+     * The protocol endpoints sit on their own filter chain. If CORS is only configured on the
+     * application's chain, a browser client cannot read the discovery document or call the token
+     * endpoint at all, and the failure looks like an unrelated network error in the client.
+     */
+    @Test
+    void protocolEndpointsAnswerBrowserClientsWithCorsHeaders() throws Exception {
+        mockMvc.perform(get("/.well-known/openid-configuration").header("Origin", "http://127.0.0.1:8082"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://127.0.0.1:8082"));
+
+        mockMvc.perform(options("/oauth2/token")
+                        .header("Origin", "http://127.0.0.1:5174")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://127.0.0.1:5174"));
+    }
+
+    @Test
+    void anUnknownOriginIsNotGrantedCors() throws Exception {
+        mockMvc.perform(options("/oauth2/token")
+                        .header("Origin", "https://somewhere-else.example.com")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isForbidden());
     }
 
     /**

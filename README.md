@@ -19,6 +19,22 @@ Every project runs with a single `docker compose up`. Nothing needs to be instal
 | [02 OAuth2 and OIDC](02-oauth2-oidc-demo) | Authorization code flow with PKCE, a real consent screen, social login, why a public client gets no refresh token | Spring Authorization Server, resource server, React |
 | [03 Microservice deployment](03-microservice-deployment) | Gateway routing, circuit breaker fallbacks, service to service calls, Kubernetes manifests, CI/CD | Spring Cloud Gateway, Docker, Kubernetes, GitHub Actions |
 
+## Screenshots
+
+All captured from the projects actually running, not mocked up. More in
+[docs/screenshots](docs/screenshots).
+
+| | |
+| --- | --- |
+| ![Sign in](docs/screenshots/01-login.jpg) | ![Task list as an admin](docs/screenshots/01-tasks-all.jpg) |
+| Project 1, sign in | Project 1, an admin seeing every owner's tasks |
+| ![Token inspector](docs/screenshots/01-token-inspector.jpg) | ![Role management](docs/screenshots/01-admin.jpg) |
+| Project 1, the live token decoded | Project 1, role management behind `hasRole('ADMIN')` |
+| ![Consent screen](docs/screenshots/02-consent.jpg) | ![Signed in with OIDC](docs/screenshots/02-dashboard.jpg) |
+| Project 2, the consent screen that decides what the token can do | Project 2, granted scopes and both tokens decoded |
+| ![Operations dashboard](docs/screenshots/03-dashboard.jpg) | ![Order rejected](docs/screenshots/03-order-rejected.jpg) |
+| Project 3, three services behind one gateway | Project 3, an order refused for lack of stock |
+
 ## Quick start
 
 ```bash
