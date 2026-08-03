@@ -1,0 +1,12 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # The tests build tokens with the Spring Security test helpers, so no live provider is needed.
+          # A dummy JWK set URI keeps auto configuration happy without any network access at startup.
+          jwk-set-uri: http://localhost:0/oauth2/jwks
+
+app:
+  cors:
+    allowed-origins: http://127.0.0.1:5174

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Authorize application</title>
+    <link rel="stylesheet" th:href="@{/css/auth.css}"/>
+</head>
+<body>
+<div class="wrap">
+    <div class="card wide">
+        <div class="head">
+            <div class="mark">ID</div>
+            <h1>Authorize application</h1>
+            <p>
+                <strong th:text="${clientId}">client</strong> wants to act on behalf of
+                <strong th:text="${principalName}">user</strong>
+            </p>
+        </div>
+
+        <form method="post" th:action="@{/oauth2/authorize}">
+            <input type="hidden" name="client_id" th:value="${clientId}"/>
+            <input type="hidden" name="state" th:value="${state}"/>
+
+            <p class="section-label" th:if="${!#lists.isEmpty(scopes)}">Requested permissions</p>
+            <div class="scope" th:each="scope : ${scopes}">
+                <input type="checkbox" name="scope" th:value="${scope.scope}" th:id="${scope.scope}" checked/>
+                <label th:for="${scope.scope}">
+                    <span class="scope-desc" th:text="${scope.description}">description</span>
+                    <code th:text="${scope.scope}">scope</code>
+                </label>
+            </div>
+
+            <div th:if="${!#lists.isEmpty(previouslyApprovedScopes)}">
+                <p class="section-label">Already approved</p>
+                <div class="scope" th:each="scope : ${previouslyApprovedScopes}">
+                    <input type="checkbox" checked disabled/>
+                    <label>
+                        <span class="scope-desc" th:text="${scope.description}">description</span>
+                        <code th:text="${scope.scope}">scope</code>
+                    </label>
+                </div>
+            </div>
+
+            <div class="actions">
+                <button class="btn" type="submit" id="approve">Allow access</button>
+                <!-- Submitting the form with no scope ticked is how the authorization endpoint sees a denial. -->
+                <button class="btn outline" type="button" id="cancel">Cancel</button>
+            </div>
+        </form>
+
+        <script th:inline="none">
+            document.getElementById('cancel').addEventListener('click', function () {
+                document.querySelectorAll('input[name="scope"]').forEach(function (box) {
+                    box.checked = false;
+                });
+                document.getElementById('approve').click();
+            });
+        </script>
+
+        <div class="hint">
+            <p>
+                Unticking a scope grants a narrower token. The consent is remembered per user and per
+                client, so the next sign in skips this screen unless a new scope is requested.
+            </p>
+        </div>
+    </div>
+</div>
+</body>
+</html>

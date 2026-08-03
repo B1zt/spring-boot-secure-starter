@@ -1,0 +1,59 @@
+name: microservice-deployment
+
+# Only the gateway and the dashboard are published. The two backing services are reachable on the
+# internal network only, which is the same shape as ClusterIP services behind an Ingress.
+services:
+  inventory-service:
+    build:
+      context: ./inventory-service
+    expose:
+      - "8082"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8082/actuator/health/readiness"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  order-service:
+    build:
+      context: ./order-service
+    environment:
+      # Service discovery by DNS name, the same way it works in Kubernetes.
+      INVENTORY_BASE_URL: http://inventory-service:8082
+    expose:
+      - "8081"
+    depends_on:
+      inventory-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health/readiness"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  gateway-service:
+    build:
+      context: ./gateway-service
+    environment:
+      ORDER_SERVICE_URI: http://order-service:8081
+      INVENTORY_SERVICE_URI: http://inventory-service:8082
+      CORS_ALLOWED_ORIGINS: http://localhost:8085,http://localhost:5175
+    ports:
+      - "8080:8080"
+    depends_on:
+      order-service:
+        condition: service_healthy
+      inventory-service:
+        condition: service_healthy
+
+  dashboard:
+    build:
+      context: ./dashboard
+      args:
+        VITE_GATEWAY_URL: http://localhost:8080
+    ports:
+      - "8085:80"
+    depends_on:
+      - gateway-service

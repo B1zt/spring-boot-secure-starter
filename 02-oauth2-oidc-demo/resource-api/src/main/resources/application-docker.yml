@@ -1,0 +1,12 @@
+# Used when the services run in containers.
+#
+# The issuer stays http://127.0.0.1:9000 because that is the value baked into every token's `iss` claim
+# and it has to match exactly. But 127.0.0.1 inside this container is this container, so the public keys
+# are fetched over the compose network instead. Splitting the two is the supported way to do this:
+# jwk-set-uri says where to get the keys, issuer-uri says what to validate.
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWK_SET_URI:http://auth-server:9000/oauth2/jwks}

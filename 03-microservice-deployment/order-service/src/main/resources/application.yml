@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: order-service
+
+app:
+  order:
+    # localhost for a local run, the Kubernetes service name in the cluster, the Compose service name
+    # in Compose. Same image everywhere, only this value changes.
+    inventory-base-url: ${INVENTORY_BASE_URL:http://localhost:8082}
+    inventory-timeout: ${INVENTORY_TIMEOUT:2s}
+
+server:
+  port: ${SERVER_PORT:8081}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

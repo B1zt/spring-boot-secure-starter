@@ -1,0 +1,49 @@
+name: oauth2-oidc-demo
+
+# Open http://127.0.0.1:8082 once this is up. Use 127.0.0.1 rather than localhost: that is the host the
+# provider has registered as a redirect URI.
+services:
+  auth-server:
+    build:
+      context: ./auth-server
+    environment:
+      ISSUER_URI: http://127.0.0.1:9000
+      SPA_REDIRECT_URIS: http://127.0.0.1:8082/callback,http://localhost:8082/callback,http://127.0.0.1:5174/callback
+      SPA_LOGOUT_URIS: http://127.0.0.1:8082,http://localhost:8082,http://127.0.0.1:5174
+      BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:-bff-secret}
+      SERVICE_CLIENT_SECRET: ${SERVICE_CLIENT_SECRET:-service-secret}
+      # Set SPRING_PROFILES_ACTIVE=social plus the provider credentials to enable Google and GitHub.
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+    ports:
+      - "9000:9000"
+
+  resource-api:
+    build:
+      context: ./resource-api
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      # The issuer the tokens claim, which is what gets validated.
+      ISSUER_URI: http://127.0.0.1:9000
+      # Where to actually fetch the signing keys from, over the compose network.
+      JWK_SET_URI: http://auth-server:9000/oauth2/jwks
+      CORS_ALLOWED_ORIGINS: http://127.0.0.1:8082,http://localhost:8082,http://127.0.0.1:5174
+    ports:
+      - "9090:9090"
+    depends_on:
+      - auth-server
+
+  ui:
+    build:
+      context: ./frontend
+      args:
+        VITE_ISSUER: http://127.0.0.1:9000
+        VITE_API_BASE_URL: http://127.0.0.1:9090
+        VITE_CLIENT_ID: spa-client
+    ports:
+      - "8082:80"
+    depends_on:
+      - resource-api

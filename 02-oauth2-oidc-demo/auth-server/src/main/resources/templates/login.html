@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Sign in</title>
+    <link rel="stylesheet" th:href="@{/css/auth.css}"/>
+</head>
+<body>
+<div class="wrap">
+    <div class="card">
+        <div class="head">
+            <div class="mark">ID</div>
+            <h1>Sign in</h1>
+            <p>Identity provider for the OAuth2 demo</p>
+        </div>
+
+        <div class="alert error" th:if="${param.error}">
+            That username and password combination did not work.
+        </div>
+        <div class="alert info" th:if="${param.logout}">
+            You have been signed out.
+        </div>
+
+        <form method="post" th:action="@{/login}">
+            <div class="field">
+                <label for="username">Username</label>
+                <input id="username" name="username" autocomplete="username" autofocus required/>
+            </div>
+            <div class="field">
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required/>
+            </div>
+            <button class="btn block" type="submit">Sign in</button>
+        </form>
+
+        <div class="social" th:if="${!#lists.isEmpty(socialProviders)}">
+            <div class="divider"><span>or continue with</span></div>
+            <a class="btn outline block" th:each="provider : ${socialProviders}"
+               th:href="@{${provider.authorizationUri}}" th:text="${provider.name}">Provider</a>
+        </div>
+
+        <div class="hint">
+            <p>Demo accounts, password <code>Password123!</code></p>
+            <p><code>alice</code> has USER &middot; <code>bob</code> has USER and ADMIN</p>
+        </div>
+    </div>
+</div>
+</body>
+</html>

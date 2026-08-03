@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: oidc-auth-server
+  thymeleaf:
+    cache: false
+
+server:
+  port: ${SERVER_PORT:9000}
+  error:
+    include-message: never
+  servlet:
+    session:
+      cookie:
+        # The provider owns its own browser session; it is never sent cross site.
+        same-site: lax
+        http-only: true
+
+app:
+  # Must match the issuer the resource server and the SPA expect.
+  issuer: ${ISSUER_URI:http://127.0.0.1:9000}
+  spa:
+    redirect-uris: ${SPA_REDIRECT_URIS:http://127.0.0.1:5174/callback,http://localhost:5174/callback,http://127.0.0.1:8082/callback,http://localhost:8082/callback}
+    post-logout-redirect-uris: ${SPA_LOGOUT_URIS:http://127.0.0.1:5174,http://localhost:5174,http://127.0.0.1:8082,http://localhost:8082}
+  bff-client:
+    # Demo values. Supply real ones through the environment in any shared deployment.
+    secret: ${BFF_CLIENT_SECRET:bff-secret}
+  service-client:
+    secret: ${SERVICE_CLIENT_SECRET:service-secret}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  level:
+    org.springframework.security: INFO
