@@ -3,23 +3,38 @@
 Three Spring Boot services behind a gateway, packaged for Docker and deployed to Kubernetes by GitHub
 Actions, with an operations dashboard to watch it work.
 
-```
-                         ┌──────────────────┐
-   browser ──────────────▶  gateway-service │ :8080   routes, retries, circuit breakers
-                         └────────┬─────────┘
-                        /api/orders│  /api/inventory
-                    ┌──────────────┴───────────┐
-                    ▼                          ▼
-          ┌──────────────────┐       ┌──────────────────────┐
-          │  order-service   │──────▶│  inventory-service   │
-          │      :8081       │       │        :8082         │
-          └──────────────────┘       └──────────────────────┘
-             reserves stock before      atomic reservations,
-             confirming an order        never oversells
+## Architecture
+
+```mermaid
+flowchart TD
+    B["Browser<br/>operations dashboard :8085"]
+    ING["Ingress (nginx)<br/>the only way in"]
+
+    subgraph ns ["Kubernetes namespace: shop"]
+        direction TB
+        G["gateway-service :8080<br/>routes &middot; retries on GET only<br/>circuit breaker &middot; time limiter"]
+        O["order-service :8081<br/>confirms nothing until<br/>stock is reserved"]
+        V["inventory-service :8082<br/>atomic reservations,<br/>never oversells"]
+        FB["/fallback/*<br/>503 naming the failed service"]
+    end
+
+    B --> ING --> G
+    G -->|"/api/orders/**"| O
+    G -->|"/api/inventory/**"| V
+    O -->|"POST /reservations<br/>2s timeout"| V
+    G -.->|"backend down or slow"| FB
 ```
 
-Only the gateway and the dashboard are published. The two backing services are reachable on the internal
-network only, the same shape as ClusterIP services behind an Ingress.
+Only the gateway and the dashboard are published. The two backing services are ClusterIP only, and a
+**default deny ingress policy** means nothing else in the cluster can reach them directly either.
+
+The response codes carry the meaning:
+
+| Code | Meaning | Who decided |
+| --- | --- | --- |
+| 201 | Stock reserved, order confirmed | inventory-service said yes |
+| 409 | Not enough stock | inventory-service said no |
+| 503 | Could not reach inventory at all | order-service refused to guess |
 
 ## Run it
 
@@ -37,16 +52,10 @@ docker compose up --build
 ## What to try
 
 **Place an order.** The order service does not trust its own view of stock. It calls inventory, waits for
-a reservation, and only then confirms. Watch the status code:
+a reservation, and only then confirms. Watch the status code against the table above.
 
-| Code | Means |
-| --- | --- |
-| 201 | Stock was reserved and the order is confirmed |
-| 409 | Inventory refused: not enough stock |
-| 503 | Inventory could not be reached, so no order was taken |
-
-That last distinction is the point. "There is no stock" and "we could not check" are different answers
-and get different codes. An order is never confirmed on a guess.
+The 409 versus 503 distinction is the point. "There is no stock" and "we could not check" are different
+answers and get different codes. An order is never confirmed on a guess.
 
 **Order `SKU-CABLE`.** It is out of stock, so you get a 409.
 

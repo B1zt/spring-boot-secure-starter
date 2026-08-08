@@ -3,6 +3,33 @@
 A task API secured with JWT access tokens, rotating refresh tokens and role based access control, with a
 React console on top of it.
 
+## Architecture
+
+```mermaid
+flowchart TD
+    B["Browser<br/>React console :8081"]
+
+    subgraph api ["Spring Boot API :8080"]
+        direction TB
+        JF["JwtAuthenticationFilter<br/>verify signature, issuer, expiry<br/>claims &rarr; GrantedAuthority"]
+        FC["Filter chain rules<br/>/api/admin/** &rarr; hasRole('ADMIN')<br/>/api/auth/** &rarr; permitAll"]
+        MS["@PreAuthorize on methods<br/>hasAnyRole('MANAGER','ADMIN')"]
+        SV["Service layer<br/>owner check &rarr; 404, not 403"]
+        EH["GlobalExceptionHandler<br/>generic bodies, detail logged server side"]
+    end
+
+    DB[("PostgreSQL<br/>schema owned by Flyway<br/>Hibernate set to validate")]
+
+    B -->|"Authorization: Bearer &lt;jwt&gt;"| JF
+    JF --> FC --> MS --> SV --> DB
+    SV -.-> EH
+    B -->|"POST /api/auth/login"| FC
+    B -->|"POST /api/auth/refresh<br/>old token revoked, new pair issued"| FC
+```
+
+The access token is never stored server side. The only thing in the database is a **SHA-256 hash** of
+each refresh token, so a database dump yields nothing usable.
+
 ## Run it
 
 ```bash

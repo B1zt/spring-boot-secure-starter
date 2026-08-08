@@ -11,6 +11,35 @@ Three parts, all of them real rather than mocked:
 | `resource-api` | 9090 | A protected API. Verifies tokens against the provider's public keys and enforces scopes. |
 | `frontend` | 8082 in Docker, 5174 in dev | A public client. No secret, so PKCE is mandatory. |
 
+## Architecture
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as User
+    participant SPA as React SPA<br/>(public client)
+    participant AS as Authorization Server<br/>:9000
+    participant RS as Resource Server<br/>:9090
+
+    Note over SPA: verifier generated here,<br/>kept in session storage
+    SPA->>AS: /oauth2/authorize<br/>code_challenge = S256(verifier)
+    AS->>U: login page (provider's own origin)
+    U->>AS: credentials
+    AS->>U: consent screen: which scopes?
+    U->>AS: approves a subset
+    AS->>SPA: redirect with authorization code
+    SPA->>AS: /oauth2/token<br/>code + code_verifier
+    Note over AS: recomputes the hash;<br/>a stolen code alone is useless
+    AS->>SPA: id token + access token<br/>(no refresh token: client is public)
+    SPA->>RS: Bearer access token
+    RS->>AS: fetch JWKS once, cache it
+    Note over RS: verifies signature locally,<br/>no shared secret, no call per request
+    RS->>SPA: 200 if scope granted, 403 if not
+```
+
+The two arrows that matter most are the last one and the consent step. What the user ticks decides
+what the token carries, and the **resource server**, not the UI, is what enforces it.
+
 ## Run it
 
 ```bash

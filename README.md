@@ -1,13 +1,19 @@
-# Spring Boot Secure Starter
+# Spring Boot Security Architecture
 
-Three runnable Spring Boot 3 projects that show how authentication, authorization and deployment are
-actually wired up, each with a web UI you can click through and a test suite that proves the security
-rules hold.
+Three runnable reference architectures for securing Spring Boot 3 systems: a JWT and role based API,
+a full OpenID Connect provider with PKCE, and a gateway fronted microservice deployment. Each one has
+a web UI you can click through and a test suite that pins down the security behaviour.
 
-[![CI](https://github.com/B1zt/spring-boot-secure-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/B1zt/spring-boot-secure-starter/actions/workflows/ci.yml)
+[![CI](https://github.com/B1zt/spring-boot-security-architecture/actions/workflows/ci.yml/badge.svg)](https://github.com/B1zt/spring-boot-security-architecture/actions/workflows/ci.yml)
+[![CD](https://github.com/B1zt/spring-boot-security-architecture/actions/workflows/cd.yml/badge.svg)](https://github.com/B1zt/spring-boot-security-architecture/actions/workflows/cd.yml)
 ![Java](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4-brightgreen)
+![Docker](https://img.shields.io/badge/Docker-compose%20up-2496ed)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-manifests-326ce5)
 ![License](https://img.shields.io/badge/license-MIT-blue)
+
+The CI badge covers all of it: it runs every test suite, builds every container image, and validates
+the Kubernetes manifests against the real API schemas on each push.
 
 Every project runs with a single `docker compose up`. Nothing needs to be installed but Docker.
 
@@ -18,6 +24,95 @@ Every project runs with a single `docker compose up`. Nothing needs to be instal
 | [01 Secure REST API](01-secure-rest-api) | JWT access tokens, rotating refresh tokens, role based access control, per owner data isolation | Spring Security, PostgreSQL, Flyway, OpenAPI, React |
 | [02 OAuth2 and OIDC](02-oauth2-oidc-demo) | Authorization code flow with PKCE, a real consent screen, social login, why a public client gets no refresh token | Spring Authorization Server, resource server, React |
 | [03 Microservice deployment](03-microservice-deployment) | Gateway routing, circuit breaker fallbacks, service to service calls, Kubernetes manifests, CI/CD | Spring Cloud Gateway, Docker, Kubernetes, GitHub Actions |
+
+## Architecture at a glance
+
+**01 — JWT and role based access control.** One service, stateless authentication. The token is
+verified on every request and never looked up in a session store.
+
+```mermaid
+flowchart LR
+    B["Browser<br/>React console"]
+    F["JwtAuthenticationFilter<br/>verify signature, issuer, expiry"]
+    A["Spring Security filter chain<br/>URL rules + @PreAuthorize"]
+    S["Service layer<br/>per owner ownership checks"]
+    D[("PostgreSQL<br/>schema owned by Flyway")]
+
+    B -->|"Bearer &lt;access token&gt;"| F
+    F -->|"roles &rarr; authorities"| A
+    A --> S
+    S --> D
+    B -.->|"POST /api/auth/refresh<br/>rotates the token pair"| F
+```
+
+**02 — OAuth2 and OpenID Connect.** Three parties. The browser app holds no secret, so PKCE is what
+makes the authorization code safe, and the API trusts only the provider's signature.
+
+```mermaid
+flowchart TD
+    SPA["React SPA<br/>public client, no secret"]
+    AS["Authorization Server<br/>login + consent, issues tokens"]
+    RS["Resource Server<br/>enforces scopes and roles"]
+    API["Protected API<br/>/api/messages"]
+
+    SPA -->|"1 . authorize + code_challenge (S256)"| AS
+    AS -->|"2 . user signs in and approves scopes"| AS
+    AS -->|"3 . authorization code"| SPA
+    SPA -->|"4 . code + code_verifier"| AS
+    AS -->|"5 . id token + access token"| SPA
+    SPA -->|"6 . Bearer access token"| RS
+    RS -->|"verifies signature against JWKS, no shared secret"| AS
+    RS --> API
+```
+
+**03 — Microservice deployment.** One entry point. Everything behind it is internal only, and the
+order service confirms nothing until inventory has actually reserved the stock.
+
+```mermaid
+flowchart TD
+    U["Browser<br/>operations dashboard"]
+    I["Ingress / LoadBalancer"]
+    G["gateway-service :8080<br/>routing, retries, circuit breakers"]
+    O["order-service :8081"]
+    V["inventory-service :8082"]
+    F["Fallback route<br/>503 naming the failed service"]
+
+    U --> I --> G
+    G -->|"/api/orders/**"| O
+    G -->|"/api/inventory/**"| V
+    O -->|"reserve stock before confirming"| V
+    G -.->|"circuit open"| F
+
+    subgraph cluster ["Kubernetes namespace: shop  (ClusterIP only, default deny ingress)"]
+        G
+        O
+        V
+        F
+    end
+```
+
+## What this demonstrates
+
+Every line below points at working code in this repository, not at a CV bullet.
+
+| Capability | Where it is demonstrated here |
+| --- | --- |
+| **Spring Boot backend development** | Six services on Spring Boot 3.4 and Java 21, each with configuration externalised, health probes, and OpenAPI documentation |
+| **Spring Security** | Filter chain design, method security, custom entry points returning JSON instead of HTML error pages, and the ordering rules that decide which chain a request lands on |
+| **JWT authentication** | [Signing, verification, and rejection of tokens](01-secure-rest-api/backend/src/main/java/com/b1zt/secureapi/security/JwtService.java) that are expired, tampered with, or from the wrong issuer |
+| **Refresh token handling** | Hashed at rest and rotated on every use, so a stolen token dies the moment either party redeems it |
+| **OAuth2 and OIDC integration** | A [full provider](02-oauth2-oidc-demo/auth-server) with discovery, JWKS, consent, and three client types, plus a [browser client](02-oauth2-oidc-demo/frontend/src/oauth.ts) that runs the PKCE flow by hand |
+| **RBAC and authorization** | Coarse rules at the filter chain, fine rules at the method, ownership rules in the service layer, and scopes kept in a separate namespace from roles |
+| **API security** | Enumeration safe login responses, 404 instead of 403 for other people's records, generic error bodies, and CORS scoped to named origins |
+| **Microservice architecture** | Gateway routing, circuit breaker fallbacks, timeouts on every outbound call, and the distinction between "rejected" and "could not be checked" |
+| **Docker and Kubernetes deployment** | Multi stage builds, non-root containers with read only root filesystems, [manifests](03-microservice-deployment/k8s) with three probe types, autoscaling, disruption budgets and default deny network policies |
+| **CI/CD** | [Workflows](.github/workflows) that test every module in parallel, build every image, validate the manifests against real schemas, publish to a registry and gate on rollout status |
+| **Security troubleshooting** | Two CORS defects in this repository were found by running the stacks rather than by reading the code, and are written up in [decisions worth explaining](#decisions-worth-explaining) |
+
+The kind of work this maps to: securing an existing Spring Boot API that grew without an auth story,
+replacing a hand rolled login with a standards based provider, moving from session cookies to tokens
+without breaking existing clients, getting a service estate ready to deploy on Kubernetes, and
+reviewing an authorization model that nobody is quite sure is airtight.
 
 ## Screenshots
 
@@ -38,8 +133,8 @@ All captured from the projects actually running, not mocked up. More in
 ## Quick start
 
 ```bash
-git clone https://github.com/B1zt/spring-boot-secure-starter.git
-cd spring-boot-secure-starter
+git clone https://github.com/B1zt/spring-boot-security-architecture.git
+cd spring-boot-security-architecture
 
 # Project 1: JWT and role based access control
 cd 01-secure-rest-api && docker compose up --build
@@ -70,8 +165,8 @@ for module in 01-secure-rest-api/backend 02-oauth2-oidc-demo/auth-server \
 done
 ```
 
-The tests are the part worth reading. They are written to pin down the security behaviour rather than
-to pad a coverage number:
+59 tests across six modules. They are written to pin down security behaviour rather than to pad a
+coverage number, so each one is named for the thing that would go wrong without it:
 
 | Test | What would break without it |
 | --- | --- |
@@ -82,6 +177,7 @@ to pad a coverage number:
 | `ScopeEnforcementTest` | An endpoint ignores the scopes the user actually approved on the consent screen |
 | `InventoryControllerTest` | Two concurrent orders for the last unit both succeed |
 | `GatewayRoutingTest` | A dead backend hangs the caller instead of returning the fallback |
+| `protocolEndpointsAnswerBrowserClientsWithCorsHeaders` | CORS is configured on the wrong filter chain, so browser clients cannot reach the provider at all. This one was written after the bug bit. |
 
 ## Decisions worth explaining
 
