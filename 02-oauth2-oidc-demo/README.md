@@ -29,7 +29,7 @@ sequenceDiagram
     U->>AS: approves a subset
     AS->>SPA: redirect with authorization code
     SPA->>AS: /oauth2/token<br/>code + code_verifier
-    Note over AS: recomputes the hash;<br/>a stolen code alone is useless
+    Note over AS: recomputes the hash.<br/>A stolen code alone is useless
     AS->>SPA: id token + access token<br/>(no refresh token: client is public)
     SPA->>RS: Bearer access token
     RS->>AS: fetch JWKS once, cache it
